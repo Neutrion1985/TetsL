@@ -105,7 +105,9 @@ def init_db():
 
 # ---------- Імпорт тестів з папки tests/ ----------
 
-LETTERS = "АБВГДЕ"
+# Літери варіантів за українською абеткою (до 10 пунктів у питанні).
+LETTERS = "АБВГДЕЄЖЗИ"
+L_RE = f"[{LETTERS}]"
 
 
 def parse_test_file(content):
@@ -116,13 +118,13 @@ def parse_test_file(content):
     source_m = re.search(r"^Джерело:\s*(.+)$", content, re.M)
     body, _, answers_part = content.partition("\n---")
     # Відповідь — одна літера або кілька через кому («А, В»): тоді питання з кількома правильними.
-    answers = {int(n): (re.findall(r"[А-Е]", letters), ref.strip()) for n, letters, ref in
-               re.findall(r"^\|\s*(\d+)\s*\|\s*([А-Е](?:\s*,\s*[А-Е])*)\s*\|\s*(.*?)\s*\|\s*$",
+    answers = {int(n): (re.findall(L_RE, letters), ref.strip()) for n, letters, ref in
+               re.findall(rf"^\|\s*(\d+)\s*\|\s*({L_RE}(?:\s*,\s*{L_RE})*)\s*\|\s*(.*?)\s*\|\s*$",
                           answers_part, re.M)}
     questions, current = [], None
     for line in body.splitlines():
         q = re.match(r"^\s*(\d+)\.\s+(.+)$", line)
-        o = re.match(r"^\s*([А-Е])\)\s+(.+)$", line)
+        o = re.match(rf"^\s*({L_RE})\)\s+(.+)$", line)
         if q:
             current = {"num": int(q.group(1)), "text": q.group(2).strip(), "options": []}
             questions.append(current)

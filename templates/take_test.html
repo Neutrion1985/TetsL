@@ -15,7 +15,7 @@
       {% if item.multi %}<p class="hint">☑ Оберіть усі правильні відповіді</p>{% endif %}
       {% for o in item.options %}
         <label class="option"><input type="{{ 'checkbox' if item.multi else 'radio' }}" name="q{{ item.q.id }}" value="{{ o.id }}"{% if not item.multi %} required{% endif %}>
-          <span class="letter">{{ "АБВГДЕ"[loop.index0] }}</span> <span>{{ o.text }}</span></label>
+          <span class="letter">{{ "АБВГДЕЄЖЗИ"[loop.index0] }}</span> <span>{{ o.text }}</span></label>
       {% endfor %}
     </fieldset>
   {% endfor %}
