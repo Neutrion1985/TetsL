@@ -57,3 +57,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 [hidden] { display:none !important; }
 .question legend { float:left; width:100%; padding:0; margin-bottom:6px; font-size:1.05rem; }
 .question legend + * { clear:both; }
+.hint { margin:0 0 4px; color:var(--accent); font-weight:600; font-size:.92rem; }
+.verdict { margin:-4px 0 8px; font-weight:700; }
+.verdict.ok { color:var(--ok); } .verdict.bad { color:var(--bad); }

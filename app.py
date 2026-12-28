@@ -115,8 +115,10 @@ def parse_test_file(content):
         raise ValueError("немає заголовка '# ...'")
     source_m = re.search(r"^Джерело:\s*(.+)$", content, re.M)
     body, _, answers_part = content.partition("\n---")
-    answers = {int(n): (letter, ref.strip()) for n, letter, ref in
-               re.findall(r"^\|\s*(\d+)\s*\|\s*([А-Е])\s*\|\s*(.*?)\s*\|\s*$", answers_part, re.M)}
+    # Відповідь — одна літера або кілька через кому («А, В»): тоді питання з кількома правильними.
+    answers = {int(n): (re.findall(r"[А-Е]", letters), ref.strip()) for n, letters, ref in
+               re.findall(r"^\|\s*(\d+)\s*\|\s*([А-Е](?:\s*,\s*[А-Е])*)\s*\|\s*(.*?)\s*\|\s*$",
+                          answers_part, re.M)}
     questions, current = [], None
     for line in body.splitlines():
         q = re.match(r"^\s*(\d+)\.\s+(.+)$", line)
@@ -132,11 +134,11 @@ def parse_test_file(content):
     for q in questions:
         if q["num"] not in answers:
             raise ValueError(f"немає відповіді на питання {q['num']}")
-        letter, ref = answers[q["num"]]
+        correct, ref = answers[q["num"]]
         letters = [l for l, _ in q["options"]]
-        if len(letters) < 2 or letter not in letters:
+        if len(letters) < 2 or not correct or any(c not in letters for c in correct):
             raise ValueError(f"питання {q['num']}: некоректні варіанти або відповідь")
-        result.append((q["text"], [t for _, t in q["options"]], letters.index(letter), ref))
+        result.append((q["text"], [t for _, t in q["options"]], [letters.index(c) for c in correct], ref))
     return title_m.group(1).strip(), (source_m.group(1).strip() if source_m else ""), result
 
 
@@ -178,11 +180,13 @@ def create_test(db, title, description, questions):
 
 
 def add_question(db, test_id, text, opts, correct, ref=""):
+    """correct — індекс правильного варіанта або список індексів (кілька правильних)."""
+    correct = {correct} if isinstance(correct, int) else set(correct)
     qid = db.execute("INSERT INTO questions (test_id, text, ref) VALUES (?, ?, ?)",
                      (test_id, text, ref)).lastrowid
     for i, opt in enumerate(opts):
         db.execute("INSERT INTO options (question_id, text, is_correct) VALUES (?, ?, ?)",
-                   (qid, opt, int(i == correct)))
+                   (qid, opt, int(i in correct)))
 
 
 # ---------- Авторизація та захист ----------
@@ -316,7 +320,7 @@ def load_test(test_id):
     questions = []
     for q in db.execute("SELECT * FROM questions WHERE test_id = ? ORDER BY id", (test_id,)):
         opts = db.execute("SELECT * FROM options WHERE question_id = ? ORDER BY id", (q["id"],)).fetchall()
-        questions.append({"q": q, "options": opts})
+        questions.append({"q": q, "options": opts, "multi": sum(o["is_correct"] for o in opts) > 1})
     return test, questions
 
 
@@ -329,20 +333,24 @@ def take_test(test_id):
         return redirect(url_for("index"))
     if request.method == "POST":
         db = get_db()
-        chosen = {}
+        chosen, score = {}, 0
         for item in questions:
             qid = item["q"]["id"]
-            raw = request.form.get(f"q{qid}")
             valid_ids = {o["id"] for o in item["options"]}
-            chosen[qid] = int(raw) if raw and raw.isdigit() and int(raw) in valid_ids else None
-        score = sum(1 for item in questions
-                    for o in item["options"] if o["is_correct"] and chosen[item["q"]["id"]] == o["id"])
+            picked = {int(v) for v in request.form.getlist(f"q{qid}") if v.isdigit() and int(v) in valid_ids}
+            if not item["multi"] and len(picked) > 1:
+                picked = set()
+            chosen[qid] = picked
+            # Зараховується лише точний збіг: обрано всі правильні і жодного зайвого.
+            if picked and picked == {o["id"] for o in item["options"] if o["is_correct"]}:
+                score += 1
         attempt_id = db.execute(
             "INSERT INTO attempts (user_id, test_id, score, total) VALUES (?, ?, ?, ?)",
             (g.user["id"], test_id, score, len(questions))).lastrowid
-        for qid, oid in chosen.items():
-            db.execute("INSERT INTO answers (attempt_id, question_id, option_id) VALUES (?, ?, ?)",
-                       (attempt_id, qid, oid))
+        for qid, picked in chosen.items():
+            for oid in picked or [None]:
+                db.execute("INSERT INTO answers (attempt_id, question_id, option_id) VALUES (?, ?, ?)",
+                           (attempt_id, qid, oid))
         db.commit()
         return redirect(url_for("result", attempt_id=attempt_id))
     return render_template("take_test.html", test=test, questions=questions)
@@ -360,8 +368,11 @@ def result(attempt_id):
     if attempt["user_id"] != g.user["id"] and not g.user["is_admin"]:
         abort(403)
     test, questions = load_test(attempt["test_id"])
-    chosen = {r["question_id"]: r["option_id"] for r in
-              db.execute("SELECT * FROM answers WHERE attempt_id = ?", (attempt_id,))}
+    chosen = {}
+    for r in db.execute("SELECT * FROM answers WHERE attempt_id = ?", (attempt_id,)):
+        chosen.setdefault(r["question_id"], set())
+        if r["option_id"] is not None:
+            chosen[r["question_id"]].add(r["option_id"])
     return render_template("result.html", attempt=attempt, test=test,
                            questions=questions, chosen=chosen)
 

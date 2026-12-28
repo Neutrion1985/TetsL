@@ -12,8 +12,9 @@
   {% for item in questions %}
     <fieldset class="card question">
       <legend>{{ loop.index }}. {{ item.q.text }}</legend>
+      {% if item.multi %}<p class="hint">☑ Оберіть усі правильні відповіді</p>{% endif %}
       {% for o in item.options %}
-        <label class="option"><input type="radio" name="q{{ item.q.id }}" value="{{ o.id }}" required>
+        <label class="option"><input type="{{ 'checkbox' if item.multi else 'radio' }}" name="q{{ item.q.id }}" value="{{ o.id }}"{% if not item.multi %} required{% endif %}>
           <span class="letter">{{ "АБВГДЕ"[loop.index0] }}</span> <span>{{ o.text }}</span></label>
       {% endfor %}
     </fieldset>
@@ -48,7 +49,7 @@
     window.scrollTo({top: 0});
   }
   qs.forEach(q => q.addEventListener("change", () => {
-    next.disabled = false; finish.disabled = false;
+    next.disabled = finish.disabled = !answered(q);
   }));
   next.addEventListener("click", () => { if (answered(qs[i])) { i++; show(); } });
   prev.addEventListener("click", () => { if (i > 0) { i--; show(); } });

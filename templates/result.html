@@ -8,13 +8,16 @@
   <span class="muted">— {{ attempt.username }}, {{ attempt.created_at }} UTC</span>
 </div>
 {% for item in questions %}
-  {% set picked = chosen.get(item.q.id) %}
+  {% set picked = chosen.get(item.q.id, []) %}
+  {% set right = item.options | selectattr("is_correct") | map(attribute="id") | list %}
+  {% set ok = picked and (picked | list | sort) == (right | sort) %}
   <div class="card">
     <h3>{{ loop.index }}. {{ item.q.text }}</h3>
+    {% if item.q.id in chosen %}<p class="verdict {{ 'ok' if ok else 'bad' }}">{{ '✓ Правильно' if ok else '✗ Неправильно' }}{% if item.multi %} · кілька правильних відповідей{% endif %}</p>{% endif %}
     <ul class="answers">
     {% for o in item.options %}
-      <li class="{% if o.is_correct %}correct{% elif o.id == picked %}wrong{% endif %}">
-        {{ o.text }}{% if o.id == picked %} ← ваша відповідь{% endif %}
+      <li class="{% if o.is_correct %}correct{% elif o.id in picked %}wrong{% endif %}">
+        {{ o.text }}{% if o.id in picked %} ← ваша відповідь{% endif %}
       </li>
     {% endfor %}
     </ul>
